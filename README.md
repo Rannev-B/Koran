@@ -13,7 +13,7 @@ A native Android app built with Kotlin + Jetpack Compose. Swiss-inspired editori
 - Debug APK + release AAB CI artifacts from GitHub Actions.
 
 ## Build
-Requires JDK 17 and Android SDK 36. The CI workflow provisions Gradle 8.13.
+Requires JDK 17 and Android SDK 36. CI provisions Gradle 8.13.
 
 ```bash
 gradle assembleDebug
