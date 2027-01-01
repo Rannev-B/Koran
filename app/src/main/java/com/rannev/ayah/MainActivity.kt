@@ -657,8 +657,8 @@ private fun SurahReaderScreen(
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.End,
                 fontFamily = FontFamily.Serif,
-                fontSize = 25.sp,
-                lineHeight = 47.sp
+                fontSize = 27.sp,
+                lineHeight = 58.sp
             )
             if (language != "ar") {
                 Spacer(Modifier.height(8.dp))
@@ -931,15 +931,9 @@ private fun AyahApp(billing: PlayBillingManager) {
                     }
                     Spacer(Modifier.height(24.dp))
 
-                    AnimatedContent(
-                        targetState = screen,
-                        transitionSpec = {
-                            (fadeIn(tween(220)) + slideInVertically { it / 22 }) togetherWith
-                                (fadeOut(tween(150)) + slideOutVertically { -it / 28 })
-                        },
-                        label = "main-screen-transition"
-                    ) { activeScreen ->
-                    when (activeScreen) {
+                    // Avoid AnimatedContent inside the parent verticalScroll: on some devices
+                    // its size animation collapses the page and paints unrelated tab text on top.
+                    when (screen) {
                         "read" -> {
                             Text(label("kicker", language), fontSize = 10.sp, color = Muted, letterSpacing = 1.4.sp)
                             Spacer(Modifier.height(7.dp))
@@ -988,8 +982,8 @@ private fun AyahApp(billing: PlayBillingManager) {
                                             color = Color(0xFFF5F2E9),
                                             textAlign = TextAlign.End,
                                             fontFamily = FontFamily.Serif,
-                                            fontSize = 29.sp,
-                                            lineHeight = 52.sp
+                                            fontSize = 28.sp,
+                                            lineHeight = 58.sp
                                         )
                                     }
                                     Spacer(Modifier.height(22.dp))
@@ -1288,9 +1282,8 @@ private fun AyahApp(billing: PlayBillingManager) {
                             }) { Text(label("manage", language), fontSize = 9.sp) }
                         }
                     }
-                    }
                     Spacer(Modifier.height(25.dp))
-                    Divider(color = Color(0xFFC9C6BD))
+                    Divider(color = palette.onSurface.copy(alpha = .14f))
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("AYAH · 1.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
