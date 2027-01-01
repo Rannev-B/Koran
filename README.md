@@ -1,16 +1,18 @@
 # AYAH — Quran, one ayah at a time
 
-AYAH is a native Android reading companion with a Swiss-inspired editorial interface. It keeps the complete Quran text and two translations inside the application so the reading experience does not depend on a public Quran API.
+AYAH is a native Android reading companion with a calm editorial reading surface inspired by modern Bible-reading apps, adapted for the Quran.
 
 ## Product scope
 
 - Complete Quran: all 114 surahs and 6,236 ayahs.
 - Offline text bundle: Uthmani Arabic, Russian Sablukov translation, English Saheeh International edition.
 - Russian, English and Arabic interface; Arabic layout uses RTL.
-- Daily ayah, sequential reading progress, random ayah mode, full surah library, bookmarks and sharing.
-- Daily or hourly reminders with a home-screen reading/reminder widget.
+- Daily ayah card, sequential reading progress, random reading mode, full surah library, verse search, bookmarks and sharing.
+- Continuous surah typography: actions are tucked into a three-dot verse menu.
+- Optional side-by-side translation comparison in a surah.
+- Daily or hourly reminders with a home-screen widget showing the ayah of the day.
 - Welcome setup for language, light/dark theme and reminder rhythm.
-- Dark theme is free. Quran reading, translations and bookmarks are free.
+- Dark theme is free. Quran reading, translations, bookmarks, verse search and reminders are free.
 - Optional AYAH Plus monthly subscription supports development and unlocks personal ayah notes only.
 - Google Play Billing client integration for subscription product ID `ayah_plus_monthly`.
 
@@ -48,7 +50,7 @@ The current client uses Google Play Billing Library and expects:
 - Localized price configured in Play Console (reference price: USD $2.99 / month)
 - Entitlement: personal notes attached to ayahs; reading remains free
 
-See `docs/google-play-billing-setup.md` for the setup guide. The included BillingClient implementation is suitable for internal testing. Before a public commercial release, add server-side purchase-token verification and subscription lifecycle handling. Client-only purchase state is not sufficient fraud protection.
+See `docs/google-play-billing-setup.md` for the setup guide. AYAH checks active purchases using Google Play Billing directly on-device and does not require a separate server or rented backend. This simple client-side check is suitable only for a low-value voluntary support tier: a modified APK can bypass a local entitlement flag.
 
 ## CI artifacts and releases
 
@@ -73,6 +75,7 @@ Without the signing secrets, the AAB and release APK are unsigned and not suitab
 - Bookmarks, reading position, app preferences and notes are stored locally on the device.
 - Reminder notifications are scheduled locally using WorkManager. Android may defer their exact delivery time to protect battery life.
 - Google Play processes subscription payments and purchase metadata.
+- Notes are local and are not synced to an account.
 
 See `docs/privacy.html` and `docs/subscription-terms.html`. Replace the contact placeholders and host these documents at stable public URLs before publication.
 

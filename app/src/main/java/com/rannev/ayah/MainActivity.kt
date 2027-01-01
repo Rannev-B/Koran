@@ -22,6 +22,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +46,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,6 +90,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.LocalDate
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -133,7 +138,9 @@ private data class Ayah(
     val arabic: String,
     val translation: String,
     val surahArabicName: String,
-    val surahEnglishName: String
+    val surahEnglishName: String,
+    val russianTranslation: String = translation,
+    val englishTranslation: String = ""
 )
 
 private data class Surah(
@@ -226,11 +233,29 @@ private object QuranRepository {
                 "en" -> englishTranslations[number].orEmpty()
                 "ar" -> ""
                 else -> raw.translation
-            }
+            },
+            russianTranslation = raw.translation,
+            englishTranslation = englishTranslations[number].orEmpty()
         )
     }
 
     fun getSurahs(): List<Surah> = surahs
+
+    fun searchAyahs(query: String, language: String, limit: Int = 60): List<Ayah> {
+        val needle = query.trim().lowercase()
+        if (needle.isBlank()) return emptyList()
+        return rawAyahs.asSequence()
+            .filter { ayah ->
+                ayah.arabic.contains(needle, ignoreCase = true) ||
+                    ayah.translation.contains(needle, ignoreCase = true) ||
+                    englishTranslations[ayah.globalNumber].orEmpty().contains(needle, ignoreCase = true) ||
+                    ayah.surahName.contains(needle, ignoreCase = true) ||
+                    ayah.surahEnglishName.contains(needle, ignoreCase = true)
+            }
+            .take(limit)
+            .mapNotNull { getAyah(it.globalNumber, language) }
+            .toList()
+    }
 
     fun getSurahAyahs(number: Int, language: String): List<Ayah> =
         rawAyahs.filter { it.surahNumber == number }.map { verse ->
@@ -271,6 +296,14 @@ private fun label(key: String, language: String): String {
     val values = mapOf(
         "continue" to listOf("НАЧАТЬ ЧТЕНИЕ", "START READING", "ابدأ القراءة"),
         "read" to listOf("Сегодня", "Today", "اليوم"),
+        "daily_ayah" to listOf("АЯТ ДНЯ", "AYAH OF THE DAY", "آية اليوم"),
+        "bookmark" to listOf("Добавить в избранное", "Add bookmark", "أضف إلى المحفوظات"),
+        "remove_bookmark" to listOf("Убрать из избранного", "Remove bookmark", "إزالة من المحفوظات"),
+        "share" to listOf("Поделиться аятом", "Share ayah", "مشاركة الآية"),
+        "compare" to listOf("Сравнить переводы", "Compare translations", "قارن الترجمات"),
+        "ayahs" to listOf("аятов", "ayahs", "آيات"),
+        "search_hint" to listOf("Найти суру или аят", "Find a surah or ayah", "ابحث عن سورة أو آية"),
+        "search_empty" to listOf("Ничего не найдено.", "No results found.", "لم يتم العثور على نتائج."),
         "quran" to listOf("Коран", "Quran", "القرآن"),
         "library" to listOf("Все суры", "All surahs", "كل السور"),
         "all_quran" to listOf("114 сур · 6 236 аятов", "114 surahs · 6,236 ayahs", "114 سورة · 6,236 آية"),
@@ -411,6 +444,279 @@ private fun WelcomeScreen(
 }
 
 @Composable
+private fun VerseOverflowMenu(
+    language: String,
+    isSaved: Boolean,
+    onBookmark: () -> Unit,
+    onNote: () -> Unit,
+    onShare: () -> Unit,
+    onReadFromHere: (() -> Unit)? = null
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            text = "⋮",
+            modifier = Modifier.clickable { expanded = true }.padding(horizontal = 10.dp, vertical = 3.dp),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+            fontSize = 23.sp,
+            lineHeight = 24.sp
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            DropdownMenuItem(
+                text = { Text(if (isSaved) label("remove_bookmark", language) else label("bookmark", language), fontSize = 13.sp) },
+                onClick = { expanded = false; onBookmark() }
+            )
+            if (onReadFromHere != null) {
+                DropdownMenuItem(
+                    text = { Text(label("read_from_here", language), fontSize = 13.sp) },
+                    onClick = { expanded = false; onReadFromHere() }
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(label("add_note", language), fontSize = 13.sp) },
+                onClick = { expanded = false; onNote() }
+            )
+            DropdownMenuItem(
+                text = { Text(label("share", language), fontSize = 13.sp) },
+                onClick = { expanded = false; onShare() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyAyahCard(
+    language: String,
+    ayah: Ayah?,
+    isSaved: Boolean,
+    isPlus: Boolean,
+    onBookmark: () -> Unit,
+    onRead: () -> Unit,
+    onNote: () -> Unit,
+    onShare: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (MaterialTheme.colorScheme.background == Color(0xFF101820))
+                Color(0xFF1E2B36) else Color(0xFFF8F6F0)
+        )
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 18.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    QuietDot()
+                    Spacer(Modifier.width(8.dp))
+                    Text(label("daily_ayah", language), fontSize = 9.sp, color = Muted, letterSpacing = 1.15.sp)
+                }
+                if (ayah != null) {
+                    VerseOverflowMenu(
+                        language = language,
+                        isSaved = isSaved,
+                        onBookmark = onBookmark,
+                        onReadFromHere = onRead,
+                        onNote = onNote,
+                        onShare = onShare
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            AnimatedContent(
+                targetState = ayah?.arabic ?: "",
+                transitionSpec = { fadeIn(tween(360)) togetherWith fadeOut(tween(180)) },
+                label = "daily-ayah-arabic"
+            ) { text ->
+                Text(
+                    text = text.ifBlank { "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ" },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 27.sp,
+                    lineHeight = 48.sp
+                )
+            }
+            if (language != "ar") {
+                Spacer(Modifier.height(12.dp))
+                AnimatedContent(
+                    targetState = ayah?.translation.orEmpty(),
+                    transitionSpec = { fadeIn(tween(360)) togetherWith fadeOut(tween(180)) },
+                    label = "daily-ayah-translation"
+                ) { translation ->
+                    Text(
+                        translation,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .88f),
+                        fontSize = 13.sp,
+                        lineHeight = 21.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(15.dp))
+            Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                ayah?.let { it.surahName + "  ·  " + it.surahNumber + ":" + it.ayahNumber } ?: "AYAH",
+                color = Muted,
+                fontSize = 9.sp,
+                letterSpacing = .7.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SurahReaderScreen(
+    language: String,
+    surah: Surah?,
+    ayahs: List<Ayah>,
+    savedNumbers: Set<Int>,
+    isPlus: Boolean,
+    onBack: () -> Unit,
+    onBookmark: (Int) -> Unit,
+    onReadFromHere: (Int) -> Unit,
+    onNote: (Int) -> Unit,
+    onShare: (Ayah) -> Unit
+) {
+    var compareTranslations by remember(surah?.number) { mutableStateOf(false) }
+
+    TextButton(onClick = onBack) {
+        Text("←  " + label("library", language), fontSize = 10.sp, color = Muted)
+    }
+    if (surah == null) {
+        Text(label("loading", language), color = Muted, fontSize = 12.sp)
+        return
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 15.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            surah.arabicName,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontFamily = FontFamily.Serif,
+            fontSize = 31.sp
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            surah.transliteration,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = -.3.sp
+        )
+        Text(
+            surah.englishName + "  ·  " + surah.totalAyahs + " " + label("ayahs", language),
+            color = Muted,
+            fontSize = 10.sp
+        )
+        Spacer(Modifier.height(13.dp))
+        FilterChip(
+            selected = compareTranslations,
+            onClick = { compareTranslations = !compareTranslations },
+            label = { Text(label("compare", language), fontSize = 10.sp) }
+        )
+    }
+    Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f))
+    ayahs.forEachIndexed { index, verse ->
+        Column(
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    verse.surahNumber.toString() + ":" + verse.ayahNumber,
+                    color = Muted,
+                    fontSize = 9.sp,
+                    letterSpacing = .7.sp
+                )
+                Spacer(Modifier.weight(1f))
+                VerseOverflowMenu(
+                    language = language,
+                    isSaved = savedNumbers.contains(verse.globalNumber),
+                    onBookmark = { onBookmark(verse.globalNumber) },
+                    onReadFromHere = { onReadFromHere(verse.globalNumber) },
+                    onNote = { onNote(verse.globalNumber) },
+                    onShare = { onShare(verse) }
+                )
+            }
+            Text(
+                verse.arabic,
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                fontFamily = FontFamily.Serif,
+                fontSize = 25.sp,
+                lineHeight = 47.sp
+            )
+            if (language != "ar") {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    verse.translation,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .9f),
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp
+                )
+                if (compareTranslations) {
+                    val secondary = if (language == "en") verse.russianTranslation else verse.englishTranslation
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (language == "en") "SABLOUKOV" else "SAHEEH INTERNATIONAL",
+                        color = Muted,
+                        fontSize = 8.sp,
+                        letterSpacing = 1.05.sp
+                    )
+                    Text(
+                        secondary,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f),
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+            }
+        }
+        if (index != ayahs.lastIndex) {
+            Divider(
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = .075f),
+                thickness = .7.dp
+            )
+        }
+    }
+}
+
+private fun shareAyah(context: Context, ayah: Ayah, language: String) {
+    val text = buildString {
+        append(ayah.arabic)
+        if (language != "ar" && ayah.translation.isNotBlank()) {
+            append("\n\n")
+            append(ayah.translation)
+        }
+        append("\n\n")
+        append(ayah.surahName)
+        append(" ")
+        append(ayah.surahNumber)
+        append(":")
+        append(ayah.ayahNumber)
+    }
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, "AYAH"))
+}
+
+@Composable
 private fun AyahApp(billing: PlayBillingManager) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -422,6 +728,20 @@ private fun AyahApp(billing: PlayBillingManager) {
     var darkReading by remember { mutableStateOf(prefs.getBoolean("darkReading", false)) }
     var currentNumber by remember { mutableStateOf(prefs.getInt("lastAyah", 1).coerceIn(1, 6236)) }
     var currentAyah by remember { mutableStateOf<Ayah?>(null) }
+    val todayKey = LocalDate.now().toString()
+    var dailyNumber by remember {
+        val savedDay = prefs.getString("dailyDate", "")
+        val savedNumber = prefs.getInt("dailyAyahNumber", 0)
+        val chosen = if (savedDay == todayKey && savedNumber in 1..6236) {
+            savedNumber
+        } else {
+            ((LocalDate.now().toEpochDay() % 6236L).toInt() + 1)
+        }
+        prefs.edit().putString("dailyDate", todayKey).putInt("dailyAyahNumber", chosen).apply()
+        mutableStateOf(chosen)
+    }
+    var dailyAyah by remember { mutableStateOf<Ayah?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf("read") }
@@ -497,7 +817,40 @@ private fun AyahApp(billing: PlayBillingManager) {
         prefs.edit().putStringSet("savedAyahs", saved.map { it.toString() }.toSet()).apply()
     }
 
-    LaunchedEffect(language) { load(currentNumber) }
+    fun openNote(number: Int) {
+        if (!isPlus) {
+            screen = "plus"
+        } else {
+            currentNumber = number
+            noteText = prefs.getString("note_" + number, "") ?: ""
+            showNoteDialog = true
+        }
+    }
+
+    fun loadDailyAyah() {
+        scope.launch {
+            try {
+                QuranRepository.initialize(context)
+                val verse = QuranRepository.getAyah(dailyNumber, language)
+                dailyAyah = verse
+                if (verse != null) {
+                    prefs.edit()
+                        .putString("dailyWidgetArabic", verse.arabic)
+                        .putString("dailyWidgetTranslation", verse.translation)
+                        .putString("dailyWidgetReference", verse.surahName + " · " + verse.surahNumber + ":" + verse.ayahNumber)
+                        .apply()
+                    AyahWidgetProvider.updateAll(context)
+                }
+            } catch (_: Exception) {
+                dailyAyah = null
+            }
+        }
+    }
+
+    LaunchedEffect(language) {
+        load(currentNumber)
+        loadDailyAyah()
+    }
     val direction = if (language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
 
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
@@ -578,12 +931,38 @@ private fun AyahApp(billing: PlayBillingManager) {
                     }
                     Spacer(Modifier.height(24.dp))
 
-                    when (screen) {
+                    AnimatedContent(
+                        targetState = screen,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically { it / 22 }) togetherWith
+                                (fadeOut(tween(150)) + slideOutVertically { -it / 28 })
+                        },
+                        label = "main-screen-transition"
+                    ) { activeScreen ->
+                    when (activeScreen) {
                         "read" -> {
                             Text(label("kicker", language), fontSize = 10.sp, color = Muted, letterSpacing = 1.4.sp)
                             Spacer(Modifier.height(7.dp))
                             Text(label("headline", language), fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.6).sp)
+                            Spacer(Modifier.height(17.dp))
+                            DailyAyahCard(
+                                language = language,
+                                ayah = dailyAyah,
+                                isSaved = dailyAyah?.let { saved.contains(it.globalNumber) } == true,
+                                isPlus = isPlus,
+                                onBookmark = { dailyAyah?.let { toggleSaved(it.globalNumber) } },
+                                onRead = { dailyAyah?.let { load(it.globalNumber) } },
+                                onNote = { dailyAyah?.let { openNote(it.globalNumber) } },
+                                onShare = { dailyAyah?.let { shareAyah(context, it, language) } }
+                            )
                             Spacer(Modifier.height(22.dp))
+                            Text(
+                                if (language == "en") "CONTINUE READING" else if (language == "ar") "تابع القراءة" else "ПРОДОЛЖИТЬ ЧТЕНИЕ",
+                                fontSize = 9.sp,
+                                color = Muted,
+                                letterSpacing = 1.1.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(22.dp),
@@ -631,10 +1010,13 @@ private fun AyahApp(billing: PlayBillingManager) {
                                             currentAyah?.let { it.surahName.uppercase() + " · " + it.surahNumber + ":" + it.ayahNumber } ?: "SURAH 1 · 1",
                                             color = Color(0xFFBFC6C8), fontSize = 9.sp, letterSpacing = .7.sp
                                         )
-                                        TextButton(onClick = { currentAyah?.let { toggleSaved(it.globalNumber) } }) {
-                                            Text(
-                                                if (currentAyah != null && saved.contains(currentAyah!!.globalNumber)) "★" else "☆",
-                                                color = Gold, fontSize = 23.sp
+                                        currentAyah?.let { verse ->
+                                            VerseOverflowMenu(
+                                                language = language,
+                                                isSaved = saved.contains(verse.globalNumber),
+                                                onBookmark = { toggleSaved(verse.globalNumber) },
+                                                onNote = { openNote(verse.globalNumber) },
+                                                onShare = { shareAyah(context, verse, language) }
                                             )
                                         }
                                     }
@@ -663,24 +1045,6 @@ private fun AyahApp(billing: PlayBillingManager) {
                                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
                                 ) { Text(label("next", language), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = {
-                                    val a = currentAyah ?: return@TextButton
-                                    val shareText = a.arabic + "\n\n" + a.translation + "\n\n" + a.surahName + " " + a.surahNumber + ":" + a.ayahNumber
-                                    val send = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    context.startActivity(Intent.createChooser(send, "AYAH"))
-                                }) { Text("↗  SHARE", fontSize = 9.sp, color = Muted) }
-                                TextButton(onClick = {
-                                    if (!isPlus) screen = "plus" else {
-                                        val num = currentAyah?.globalNumber ?: currentNumber
-                                        noteText = prefs.getString("note_" + num, "") ?: ""
-                                        showNoteDialog = true
-                                    }
-                                }) { Text(label("add_note", language), fontSize = 9.sp, color = Muted) }
-                            }
                             Spacer(Modifier.height(16.dp))
                             Text(label("progress", language), fontSize = 9.sp, color = Muted, letterSpacing = 1.2.sp)
                             Spacer(Modifier.height(6.dp))
@@ -699,79 +1063,113 @@ private fun AyahApp(billing: PlayBillingManager) {
                         }
                         "quran" -> {
                             Text(label("library", language), fontSize = 32.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1).sp)
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(5.dp))
                             Text(label("all_quran", language), fontSize = 10.sp, color = Muted, letterSpacing = .7.sp)
-                            Spacer(Modifier.height(14.dp))
-                            QuranRepository.getSurahs().forEach { surah ->
-                                Surface(
-                                    color = palette.surface,
-                                    shape = RoundedCornerShape(13.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                                        .clickable { selectedSurah = surah.number; screen = "surah" }
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(surah.number.toString().padStart(3, '0'), color = Muted, fontSize = 10.sp)
-                                        Spacer(Modifier.width(13.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(if (language == "ar") surah.arabicName else surah.transliteration, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(surah.englishName + " · " + surah.totalAyahs + " ayahs", fontSize = 9.sp, color = Muted)
+                            Spacer(Modifier.height(13.dp))
+                            TextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                placeholder = { Text(label("search_hint", language), fontSize = 12.sp) }
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            if (searchQuery.isNotBlank()) {
+                                val matches = QuranRepository.searchAyahs(searchQuery, language)
+                                if (matches.isEmpty()) {
+                                    Text(label("search_empty", language), color = Muted, fontSize = 12.sp)
+                                } else {
+                                    Text(
+                                        if (language == "en") matches.size.toString() + " results" else matches.size.toString() + " совпадений",
+                                        color = Muted,
+                                        fontSize = 9.sp
+                                    )
+                                    matches.forEachIndexed { index, verse ->
+                                        Column(
+                                            Modifier.fillMaxWidth().clickable {
+                                                load(verse.globalNumber)
+                                                screen = "read"
+                                            }.padding(vertical = 13.dp)
+                                        ) {
+                                            Text(
+                                                verse.surahName + "  ·  " + verse.surahNumber + ":" + verse.ayahNumber,
+                                                color = Muted,
+                                                fontSize = 9.sp
+                                            )
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(
+                                                verse.arabic,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.End,
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = 22.sp,
+                                                lineHeight = 38.sp
+                                            )
+                                            if (language != "ar") {
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(verse.translation, fontSize = 12.sp, lineHeight = 18.sp)
+                                            }
                                         }
-                                        Text(surah.arabicName, color = palette.primary, fontFamily = FontFamily.Serif, fontSize = 19.sp)
+                                        if (index != matches.lastIndex) Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .08f))
                                     }
+                                }
+                            } else {
+                                QuranRepository.getSurahs().forEach { surah ->
+                                    Surface(
+                                        color = Color.Transparent,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            selectedSurah = surah.number
+                                            screen = "surah"
+                                        }
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                surah.number.toString().padStart(3, '0'),
+                                                color = Muted,
+                                                fontSize = 9.sp,
+                                                modifier = Modifier.width(30.dp)
+                                            )
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    if (language == "ar") surah.arabicName else surah.transliteration,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    surah.englishName + "  ·  " + surah.totalAyahs + " " + label("ayahs", language),
+                                                    fontSize = 9.sp,
+                                                    color = Muted
+                                                )
+                                            }
+                                            Text(
+                                                surah.arabicName,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = 20.sp
+                                            )
+                                        }
+                                    }
+                                    Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .07f))
                                 }
                             }
                         }
                         "surah" -> {
-                            val surah = QuranRepository.getSurahs().getOrNull(selectedSurah - 1)
-                            TextButton(onClick = { screen = "quran" }) { Text("←  " + label("library", language), fontSize = 10.sp) }
-                            if (surah != null) {
-                                Text(if (language == "ar") surah.arabicName else surah.transliteration, fontSize = 28.sp, fontWeight = FontWeight.Medium)
-                                Text(surah.englishName + " · " + surah.totalAyahs + " ayahs", fontSize = 10.sp, color = Muted)
-                                Spacer(Modifier.height(12.dp))
-                                Card(colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(16.dp)) {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(surah.arabicName, color = Color(0xFFF5F2E9), fontFamily = FontFamily.Serif, fontSize = 25.sp)
-                                        Text(surah.transliteration, color = Color(0xFFBFC6C8), fontSize = 10.sp)
-                                    }
-                                }
-                                Spacer(Modifier.height(12.dp))
-                                QuranRepository.getSurahAyahs(selectedSurah, language).forEach { verse ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        colors = CardDefaults.cardColors(containerColor = palette.surface),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text(verse.surahNumber.toString() + ":" + verse.ayahNumber, color = Muted, fontSize = 9.sp)
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    TextButton(onClick = { toggleSaved(verse.globalNumber) }) {
-                                                        Text(if (saved.contains(verse.globalNumber)) "★" else "☆", color = Gold, fontSize = 18.sp)
-                                                    }
-                                                    TextButton(onClick = {
-                                                        if (isPlus) {
-                                                            currentNumber = verse.globalNumber
-                                                            noteText = prefs.getString("note_" + verse.globalNumber, "") ?: ""
-                                                            showNoteDialog = true
-                                                        } else screen = "plus"
-                                                    }) { Text("✎", color = Muted, fontSize = 16.sp) }
-                                                }
-                                            }
-                                            Text(verse.arabic, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End, color = palette.onSurface, fontFamily = FontFamily.Serif, fontSize = 22.sp, lineHeight = 39.sp)
-                                            if (language != "ar") {
-                                                Spacer(Modifier.height(7.dp))
-                                                Text(verse.translation, fontSize = 12.sp, lineHeight = 18.sp)
-                                            }
-                                            TextButton(onClick = { load(verse.globalNumber); screen = "read" }) {
-                                                Text(label("read_from_here", language), fontSize = 8.sp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            SurahReaderScreen(
+                                language = language,
+                                surah = QuranRepository.getSurahs().getOrNull(selectedSurah - 1),
+                                ayahs = QuranRepository.getSurahAyahs(selectedSurah, language),
+                                savedNumbers = saved.toSet(),
+                                isPlus = isPlus,
+                                onBack = { screen = "quran" },
+                                onBookmark = { toggleSaved(it) },
+                                onReadFromHere = { number -> load(number); screen = "read" },
+                                onNote = { openNote(it) },
+                                onShare = { shareAyah(context, it, language) }
+                            )
                         }
                         "saved" -> {
                             Text(label("saved", language), fontSize = 34.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1).sp)
@@ -889,6 +1287,7 @@ private fun AyahApp(billing: PlayBillingManager) {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                             }) { Text(label("manage", language), fontSize = 9.sp) }
                         }
+                    }
                     }
                     Spacer(Modifier.height(25.dp))
                     Divider(color = Color(0xFFC9C6BD))

@@ -20,10 +20,11 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             "ar" -> "لحظة مع آية"
             else -> "Время для одного аята"
         }
+        val reference = prefs.getString("dailyWidgetReference", "").orEmpty()
         val body = when (language) {
-            "en" -> "A small pause. Continue your Quran reading."
-            "ar" -> "استراحة قصيرة. تابع قراءة القرآن."
-            else -> "Небольшая пауза. Продолжи чтение Корана."
+            "en" -> "Today's ayah is ready" + if (reference.isBlank()) "." else " · " + reference
+            "ar" -> "آية اليوم بانتظارك" + if (reference.isBlank()) "." else " · " + reference
+            else -> "Аят дня уже ждёт" + if (reference.isBlank()) "." else " · " + reference
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(

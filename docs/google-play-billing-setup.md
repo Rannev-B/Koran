@@ -7,6 +7,7 @@ This guide is for the adult who owns the Play Console developer account and is r
 - Google Play Console full-distribution developer registration: **US$25 once**, not an annual subscription.
 - Google Play also takes a service fee from paid digital transactions. The rate depends on region, install cohort and programme. Under the currently rolled-out EEA structure, auto-renewing subscriptions using Play Billing are listed as 10% service fee plus a 5% billing fee (15% combined). Other markets may still use the standard 15% subscription rate until their rollout. Check the fee page for the account's exact market.
 - Example only: $2.99 × 0.85 ≈ $2.54 before applicable tax, refunds, exchange-rate effects or other adjustments. The developer's payout is not simply the sticker price.
+- AYAH does **not** require a rented server or a separate backend for the current simple purchase flow.
 
 Official pages:
 - Play Console registration and age requirement: https://support.google.com/googleplay/android-developer/answer/6112435
@@ -38,20 +39,22 @@ In Play Console:
 
 Google's guide: https://support.google.com/googleplay/android-developer/answer/140504
 
-## 4. How the app's purchase screen works
+## 4. How the no-server purchase check works
 
 The code is in `app/src/main/java/com/rannev/ayah/PlayBillingManager.kt`.
 
-- The app connects to Google Play Billing.
+- The app connects to Google Play Billing directly from the Android device.
 - It queries the subscription product and reads the localized price from Google Play.
 - The Subscribe button launches the Google Play purchase sheet.
-- The app checks purchases on launch and supports Restore purchases.
-- The app acknowledges an initial purchased transaction.
-- The `isPlus` entitlement unlocks personal notes only. The full Quran and dark theme are never locked.
+- The app queries currently owned purchases on launch and supports Restore purchases.
+- The app only sets the local Plus state when Google Play Billing returns a completed purchase for `ayah_plus_monthly`.
+- The app acknowledges a completed purchase.
+- The `isPlus` entitlement unlocks personal notes only. The full Quran, translations, bookmarks, reminders and dark theme remain free.
+- There is no AYAH account system, no private note sync and no separately hosted verification API.
 
 The purchase sheet will not show the product until the app has been uploaded to a testing track, the product/base plan is active, and the tester is eligible. Install the app from the Play testing link with a tester Google account; a locally sideloaded debug build may not behave like a Play-distributed test build.
 
-## 5. Add license testers and test
+## 5. License testers and test purchases
 
 1. Open Play Console test settings and add the Google accounts that will test purchases.
 2. Upload a signed AAB to an internal testing track.
@@ -63,27 +66,21 @@ The purchase sheet will not show the product until the app has been uploaded to 
 
 Use test accounts and Play's test payment methods; do not use a real payment card for routine QA.
 
-## 6. Production requirement: verify purchases on a secure backend
+## 6. What the simple client-side check does and does not guarantee
 
-The current Kotlin client can launch and query Billing purchases, but it does **not** call a developer-controlled server to verify purchase tokens. Do not ship a commercial subscription with client-only entitlement checks.
+This version deliberately avoids a rented server. Google Play handles payment processing and exposes the user's owned subscriptions through its Billing Library, which the app checks locally.
 
-For production:
+There is one honest limitation: a modified or repackaged APK can bypass a client-side feature flag. That is a technical limitation of not having a trusted server, not a judgement about the people using the app. For AYAH's optional support subscription and locally stored notes, the developer may consciously accept that trade-off. Do not use this design for high-value digital entitlements, shared accounts or paid server-side services.
 
-1. Deploy an HTTPS backend endpoint, for example `POST /play/verify`.
-2. After BillingClient reports a purchase, send the purchase token and product ID to that endpoint. Do not trust a client-supplied boolean such as `isPlus=true`.
-3. Give the backend a dedicated Google Cloud service account with the minimum required Play Developer API access. Keep its credentials on the server only, never in the APK or GitHub source.
-4. The backend calls the Google Play Developer API's subscription purchase endpoint (currently `purchases.subscriptionsv2.get`) and checks the package name, product, purchase state and expiry/renewal state.
-5. Store processed purchase tokens server-side and prevent replay/duplicate entitlement grants. Grant Plus only when Google confirms a completed purchase.
-6. Acknowledge the purchase only after it has been verified and the entitlement is granted. This app currently acknowledges in the client; move acknowledgement to the trusted backend as part of the production change.
-7. Configure Real-time Developer Notifications (RTDN) through Google Cloud Pub/Sub to receive renewal, cancellation, grace-period, hold and expiry events. Re-check the subscription with the Developer API when an event arrives.
-8. Make the app read the entitlement from your backend. Keep private notes local unless you explicitly add account-based note sync and disclose that in the privacy policy.
+If the product ever grows into account sync or more valuable paid features, server-side purchase verification can be considered later. It is not required for the current no-server implementation.
 
-Official security guidance: https://developer.android.com/google/play/billing/security  
-Billing integration: https://developer.android.com/google/play/billing/integrate
+Official references:
+- Billing integration: https://developer.android.com/google/play/billing/integrate
+- Purchase lifecycle: https://developer.android.com/google/play/billing/lifecycle
 
 ## 7. Signing and release
 
-1. Generate an upload keystore and store a secure backup with the adult account owner.
+1. An adult account owner generates an upload keystore and stores a secure backup.
 2. Add the four GitHub Actions secrets documented in the repository README. Use GitHub's Secrets UI; never paste credentials into chat or source code.
 3. Confirm the CI run creates a signed release AAB.
 4. Enable Play App Signing in Play Console and upload the AAB to internal testing.
@@ -100,6 +97,6 @@ Before production submission, finish:
 
 The in-app Manage subscription link opens Google Play's subscriptions page. Verify it works on a real tester device.
 
-## Important status
+## Current implementation status
 
-The repository includes the BillingClient purchase flow and an example subscription UI. It is not yet a production payment service until the product/base plan is active in Play Console and the secure backend verification described above exists. Do not represent an unsigned CI build or the client-only purchase check as ready for public paid release.
+The app uses Google Play Billing directly on-device. There is no rented server or AYAH backend. Product activation in Play Console, a signed AAB, and hands-on testing are still required before public launch. The client-side entitlement check is intentionally simple and can be bypassed in a modified APK; this is an accepted limitation for a low-cost voluntary support tier, not a security guarantee.

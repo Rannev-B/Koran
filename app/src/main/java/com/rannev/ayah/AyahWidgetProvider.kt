@@ -20,7 +20,7 @@ class AyahWidgetProvider : AppWidgetProvider() {
         private fun refresh(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val prefs = context.getSharedPreferences("ayah", Context.MODE_PRIVATE)
             val language = prefs.getString("language", "ru") ?: "ru"
-            val number = prefs.getInt("lastAyah", 1).coerceIn(1, 6236)
+            val currentNumber = prefs.getInt("lastAyah", 1).coerceIn(1, 6236)
             val frequency = prefs.getString("frequency", "off") ?: "off"
             val reminder = when (frequency) {
                 "hourly" -> when (language) {
@@ -46,17 +46,39 @@ class AyahWidgetProvider : AppWidgetProvider() {
             }
 
             val views = RemoteViews(context.packageName, R.layout.widget_ayah)
-            views.setTextViewText(R.id.widgetEyebrow, "AYAH  /  DAILY READING")
+            views.setTextViewText(
+                R.id.widgetEyebrow,
+                when (language) {
+                    "en" -> "AYAH  /  AYAH OF THE DAY"
+                    "ar" -> "AYAH  /  آية اليوم"
+                    else -> "AYAH  /  АЯТ ДНЯ"
+                }
+            )
             views.setTextViewText(R.id.widgetHeadline, headline)
             views.setTextViewText(
                 R.id.widgetArabic,
-                prefs.getString("widgetArabic", "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")
+                prefs.getString(
+                    "dailyWidgetArabic",
+                    prefs.getString("widgetArabic", "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")
+                )
             )
-            views.setTextViewText(R.id.widgetTranslation, prefs.getString("widgetTranslation", reminder))
-            views.setTextViewText(R.id.widgetReference, prefs.getString("widgetReference", "AYAH " + number))
+            views.setTextViewText(
+                R.id.widgetTranslation,
+                prefs.getString(
+                    "dailyWidgetTranslation",
+                    prefs.getString("widgetTranslation", reminder)
+                )
+            )
+            views.setTextViewText(
+                R.id.widgetReference,
+                prefs.getString(
+                    "dailyWidgetReference",
+                    prefs.getString("widgetReference", "AYAH " + currentNumber)
+                )
+            )
             views.setTextViewText(R.id.widgetReminder, reminder)
-            views.setProgressBar(R.id.widgetProgress, 6236, number, false)
-            views.setTextViewText(R.id.widgetProgressLabel, number.toString() + " / 6,236")
+            views.setProgressBar(R.id.widgetProgress, 6236, currentNumber, false)
+            views.setTextViewText(R.id.widgetProgressLabel, currentNumber.toString() + " / 6,236")
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
