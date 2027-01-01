@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="15dp"
+    android:background="@drawable/widget_ayah_background">
+
+    <TextView
+        android:id="@+id/widgetEyebrow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="AYAH / DAILY READING"
+        android:textColor="#BFC6C8"
+        android:textSize="8sp"
+        android:letterSpacing="0.12" />
+
+    <TextView
+        android:id="@+id/widgetHeadline"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="A quieter moment."
+        android:textColor="#F5F2E9"
+        android:textSize="19sp"
+        android:fontFamily="sans" />
+
+    <TextView
+        android:id="@+id/widgetArabic"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+        android:textColor="#F5F2E9"
+        android:textSize="19sp"
+        android:gravity="end"
+        android:fontFamily="serif"
+        android:maxLines="2" />
+
+    <TextView
+        android:id="@+id/widgetTranslation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:text="One ayah at a time."
+        android:textColor="#D8DAD8"
+        android:textSize="10sp"
+        android:maxLines="2" />
+
+    <TextView
+        android:id="@+id/widgetReference"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:text="Al-Faatiha · 1:1"
+        android:textColor="#BFC6C8"
+        android:textSize="8sp" />
+
+    <ProgressBar
+        android:id="@+id/widgetProgress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="8dp"
+        android:progress="1"
+        android:max="6236"
+        android:progressTint="#D8B64E"
+        android:progressBackgroundTint="#46535F" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widgetReminder"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Daily reminder"
+            android:textColor="#BFC6C8"
+            android:textSize="8sp" />
+
+        <TextView
+            android:id="@+id/widgetProgressLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1 / 6,236"
+            android:textColor="#D8B64E"
+            android:textSize="8sp" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,19 +1,33 @@
 # AYAH — Quran, one ayah at a time
 
-A native Android app built with Kotlin + Jetpack Compose. Swiss-inspired editorial UI, Arabic Quran text, multilingual interface (English / Русский / العربية), sequential or random reading, saved ayahs, scheduled reminders, and Google Play subscriptions.
+AYAH is a native Android reading companion with a Swiss-inspired editorial interface. It keeps the complete Quran text and two translations inside the application so the reading experience does not depend on a public Quran API.
 
-## Current implementation
-- Native Android project, package: `com.rannev.ayah`
-- Quran Uthmani text and translations loaded from AlQuran Cloud (English: `en.sahih`, Russian: `ru.kuliev`).
-- Language selection: English, Russian, Arabic (RTL layout).
-- Sequential reading progress and random ayah mode.
-- Saved ayahs and local notes.
-- WorkManager daily / hourly reminders.
-- Google Play Billing subscription flow for product ID `ayah_plus_monthly` (monthly subscription; price is configured in Play Console, suggested $2.99).
-- Debug APK + release AAB CI artifacts from GitHub Actions.
+## Product scope
 
-## Build
-Requires JDK 17 and Android SDK 36. CI provisions Gradle 8.13.
+- Complete Quran: all 114 surahs and 6,236 ayahs.
+- Offline text bundle: Uthmani Arabic, Russian Sablukov translation, English Saheeh International edition.
+- Russian, English and Arabic interface; Arabic layout uses RTL.
+- Daily ayah, sequential reading progress, random ayah mode, full surah library, bookmarks and sharing.
+- Daily or hourly reminders with a home-screen reading/reminder widget.
+- Welcome setup for language, light/dark theme and reminder rhythm.
+- Dark theme is free. Quran reading, translations and bookmarks are free.
+- Optional AYAH Plus monthly subscription supports development and unlocks personal ayah notes only.
+- Google Play Billing client integration for subscription product ID `ayah_plus_monthly`.
+
+## Offline Quran data
+
+The following data files are bundled under `app/src/main/assets/quran/`:
+
+- `arabic_uthmani.json` — Uthmani script from the Tanzil snapshot.
+- `russian_sablukov.json` — Russian translation by G. S. Sablukov.
+- `english_saheeh.json` — Saheeh International English translation distributed through QuranEnc.
+- `chapters.json` — chapter names and verse counts.
+
+Read `docs/text-data-attribution.md` before redistributing this application. The Arabic source is to be distributed verbatim; do not edit the text. Translation editions have their own attribution and terms.
+
+## Build locally
+
+Requires JDK 17, Android SDK 36 and Gradle 8.13.
 
 ```bash
 gradle assembleDebug
@@ -21,32 +35,47 @@ gradle bundleRelease
 ```
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`  
-Release bundle: `app/build/outputs/bundle/release/app-release.aab`
+Release APK: `app/build/outputs/apk/release/app-release.apk`  
+Release AAB: `app/build/outputs/bundle/release/app-release.aab`
 
-## Google Play setup (required before production billing)
-1. Create the app in Play Console using package name `com.rannev.ayah`.
-2. Create an auto-renewing subscription product with ID `ayah_plus_monthly`, monthly billing period, and localized pricing (for example $2.99/month).
-3. Upload an AAB to an internal testing track and add tester accounts. Billing products are not purchasable until configured and available to testers.
-4. Configure a persistent upload key and Play App Signing. Never commit a keystore or passwords.
-5. For a production launch, add a trusted server endpoint that verifies each purchase token with the Google Play Developer API and returns entitlements. Client-side Billing is integrated, but client-only entitlement checks are not sufficient fraud protection for a public paid release.
-6. Complete the Play Console app-content declarations, Data safety form, privacy policy, store listing, screenshots, and testing requirements.
+## Google Play subscription
 
-## CI artifacts
-Every push to `main` and every pull request runs Android builds. GitHub Actions uploads a debug APK and an AAB as workflow artifacts. The AAB produced without the signing secrets is unsigned and is not ready for Play upload. The debug APK is intended for device testing only.
+The current client uses Google Play Billing Library and expects:
 
-To sign a production AAB in CI, add these repository Actions secrets:
+- Product ID: `ayah_plus_monthly`
+- Product type: subscription
+- One-month auto-renewing base plan
+- Localized price configured in Play Console (reference price: USD $2.99 / month)
+- Entitlement: personal notes attached to ayahs; reading remains free
+
+See `docs/google-play-billing-setup.md` for the setup guide. The included BillingClient implementation is suitable for internal testing. Before a public commercial release, add server-side purchase-token verification and subscription lifecycle handling. Client-only purchase state is not sufficient fraud protection.
+
+## CI artifacts and releases
+
+Pushing to `main` starts GitHub Actions. The workflow builds a debug APK, release APK and AAB, and uploads them as workflow artifacts. A successful main-branch build also publishes a GitHub prerelease containing the debug APK.
+
+The debug APK is for device testing only and uses the application ID suffix `.debug`. It is not the package to upload to Google Play. A Play release requires a signed release AAB.
+
+## Release signing
+
+Create and keep an upload keystore on the adult account owner's secure device. Never commit the keystore or passwords. Configure these GitHub Actions repository secrets:
+
 - `ANDROID_KEYSTORE_BASE64` — base64-encoded upload keystore
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Do not share signing credentials in chat or commit them to this repository.
+Without the signing secrets, the AAB and release APK are unsigned and not suitable for Play upload.
 
-## Text, translation and attribution
-Quran data is requested from AlQuran Cloud at runtime. Review the selected translation editions, their licensing/attribution requirements, and text rendering carefully before publishing. The app is a reading companion, not a religious authority.
+## Privacy and reminders
 
-## Reminders
-Notifications use WorkManager and require Android 13+ notification permission. WorkManager provides inexact periodic work; exact-to-the-minute alarm delivery is not promised.
+- Quran text and translations are read from bundled assets. No Quran API calls are made.
+- Bookmarks, reading position, app preferences and notes are stored locally on the device.
+- Reminder notifications are scheduled locally using WorkManager. Android may defer their exact delivery time to protect battery life.
+- Google Play processes subscription payments and purchase metadata.
 
-## Publishing
-Google Play's current target API policy requires new apps to target API 36 or newer as of August 31, 2026. This project targets API 36. Play-distributed digital subscriptions must use Google Play Billing unless an explicit policy exception applies.
+See `docs/privacy.html` and `docs/subscription-terms.html`. Replace the contact placeholders and host these documents at stable public URLs before publication.
+
+## Google Play target API
+
+This project targets API 36. Google Play's policy requires API 36 or newer for new apps and app updates submitted from August 31, 2026.

@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">AYAH</string></resources>
+<resources>
+    <string name="app_name">AYAH</string>
+    <string name="widget_description">AYAH Quran reading and reminder widget</string>
+</resources>

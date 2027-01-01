@@ -21,21 +21,22 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             else -> "Время для одного аята"
         }
         val body = when (language) {
-            "en" -> "A small pause. Continue your reading."
-            "ar" -> "استراحة قصيرة. تابع قراءتك."
-            else -> "Небольшая пауза. Продолжи чтение."
+            "en" -> "A small pause. Continue your Quran reading."
+            "ar" -> "استراحة قصيرة. تابع قراءة القرآن."
+            else -> "Небольшая пауза. Продолжи чтение Корана."
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 MainActivity.NOTIFICATION_CHANNEL_ID,
-                "AYAH reminders",
+                "AYAH reading reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             )
             applicationContext.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        val intent = Intent(applicationContext, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
-            applicationContext, 11, intent,
+            applicationContext,
+            11,
+            Intent(applicationContext, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(applicationContext, MainActivity.NOTIFICATION_CHANNEL_ID)
@@ -44,9 +45,12 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             .setContentText(body)
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
+
         return try {
             NotificationManagerCompat.from(applicationContext).notify(11, notification)
+            AyahWidgetProvider.updateAll(applicationContext)
             Result.success()
         } catch (_: SecurityException) {
             Result.success()
