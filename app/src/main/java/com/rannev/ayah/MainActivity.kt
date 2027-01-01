@@ -411,6 +411,7 @@ private fun WelcomeScreen(
     }
 }
 
+@Composable
 private fun AyahApp(billing: PlayBillingManager) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
