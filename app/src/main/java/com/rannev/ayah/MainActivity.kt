@@ -324,7 +324,6 @@ private fun label(key: String, language: String): String {
 }
 
 @Composable
-@Composable
 private fun WelcomeScreen(
     language: String,
     initialDark: Boolean,
